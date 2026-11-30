@@ -4,7 +4,11 @@ import datetime as dt
 from unittest.mock import MagicMock
 
 from git_activity_monitor.digest import github_source
-from git_activity_monitor.github_client import AlertsDisabledError, GitHubClient
+from git_activity_monitor.github_client import (
+    AlertsDisabledError,
+    CodeScanningAlertsUnavailable,
+    GitHubClient,
+)
 
 
 def _client() -> MagicMock:
@@ -146,3 +150,24 @@ def test_list_open_alerts_disabled_raises() -> None:
         pass
     else:
         raise AssertionError("expected AlertsDisabledError")
+
+
+def test_list_open_code_scanning_alerts_passes_through() -> None:
+    client = _client()
+    client.list_open_code_scanning_alerts.return_value = [{"number": 12}]
+    alerts = github_source.list_open_code_scanning_alerts(client, "jasmeralia/foo")
+    assert alerts == [{"number": 12}]
+    client.list_open_code_scanning_alerts.assert_called_once_with("jasmeralia", "foo")
+
+
+def test_list_open_code_scanning_alerts_unavailable_raises() -> None:
+    client = _client()
+    client.list_open_code_scanning_alerts.side_effect = CodeScanningAlertsUnavailable(
+        "jasmeralia", "foo", 404
+    )
+    try:
+        github_source.list_open_code_scanning_alerts(client, "jasmeralia/foo")
+    except CodeScanningAlertsUnavailable:
+        pass
+    else:
+        raise AssertionError("expected CodeScanningAlertsUnavailable")

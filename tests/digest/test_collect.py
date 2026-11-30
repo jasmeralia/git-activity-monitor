@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 from git_activity_monitor.digest import github_source
 from git_activity_monitor.digest.collect import collect_digest
+from git_activity_monitor.github_client import CodeScanningAlertsUnavailable
 
 NOW = dt.datetime(2026, 7, 28, 15, 0, tzinfo=dt.UTC)
 CLIENT = MagicMock(name="GitHubClient")
@@ -161,6 +162,70 @@ def test_collect_digest_one_repo_failure_does_not_abort_others(
 
     assert data.open_pr_count == 1
     assert data.open_prs[0].repo == "jasmeralia/ok"
+
+
+@patch("git_activity_monitor.digest.collect.github_source.list_open_code_scanning_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+def test_collect_digest_includes_open_codeql_alerts(
+    mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
+) -> None:
+    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_open_prs.return_value = []
+    mock_merged_prs.return_value = []
+    mock_dependabot.return_value = []
+    mock_codeql.return_value = [
+        {
+            "number": 4,
+            "state": "open",
+            "html_url": "https://github.com/jasmeralia/a/security/code-scanning/4",
+            "rule": {
+                "id": "py/weak-sensitive-data-hashing",
+                "severity": "high",
+                "security_severity_level": "high",
+                "description": "Weak hashing algorithm",
+            },
+            "most_recent_instance": {
+                "location": {"path": "src/app.py", "start_line": 17},
+                "message": {"text": "Sensitive values are hashed with SHA-1."},
+            },
+        }
+    ]
+
+    data = collect_digest(CLIENT, "jasmeralia", now=NOW)
+
+    assert data.alert_count == 1
+    alert = data.code_scanning_alerts[0]
+    assert alert.severity == "high"
+    assert alert.rule == "py/weak-sensitive-data-hashing"
+    assert alert.path == "src/app.py"
+    assert alert.start_line == 17
+    assert alert.summary == "Sensitive values are hashed with SHA-1."
+    assert alert.url.endswith("/4")
+    assert not data.is_empty()
+
+
+@patch("git_activity_monitor.digest.collect.github_source.list_open_code_scanning_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+def test_collect_digest_records_code_scanning_unavailable(
+    mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
+) -> None:
+    mock_list_repos.return_value = ["jasmeralia/private-repo"]
+    mock_open_prs.return_value = []
+    mock_merged_prs.return_value = []
+    mock_dependabot.return_value = []
+    mock_codeql.side_effect = CodeScanningAlertsUnavailable("jasmeralia", "private-repo", 403)
+
+    data = collect_digest(CLIENT, "jasmeralia", now=NOW)
+
+    assert data.code_scanning_unavailable_repos == ["jasmeralia/private-repo"]
+    assert data.alert_count == 0
+    assert data.is_empty()
 
 
 @patch("git_activity_monitor.digest.collect.github_source.list_auto_merge_shas")

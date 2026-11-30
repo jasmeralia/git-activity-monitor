@@ -50,7 +50,28 @@ class Alert:  # pylint: disable=too-many-instance-attributes
     created_at: str  # YYYY-MM-DD
 
 
-_SEVERITY_ORDER = {"critical": 0, "high": 1, "moderate": 2, "low": 3}
+@dataclass
+class CodeScanningAlert:  # pylint: disable=too-many-instance-attributes
+    repo: str
+    number: int
+    severity: str
+    rule: str
+    summary: str
+    path: str
+    start_line: int | None
+    url: str
+
+
+_SEVERITY_ORDER = {
+    "critical": 0,
+    "error": 0,
+    "high": 1,
+    "medium": 2,
+    "moderate": 2,
+    "warning": 2,
+    "low": 3,
+    "note": 4,
+}
 
 
 @dataclass
@@ -61,7 +82,9 @@ class DigestData:  # pylint: disable=too-many-instance-attributes
     open_prs: list[OpenPR] = field(default_factory=list)
     merged_prs: list[MergedPR] = field(default_factory=list)
     alerts: list[Alert] = field(default_factory=list)
+    code_scanning_alerts: list[CodeScanningAlert] = field(default_factory=list)
     alerts_disabled_repos: list[str] = field(default_factory=list)
+    code_scanning_unavailable_repos: list[str] = field(default_factory=list)
     merged_window_hours: int = 24
 
     @property
@@ -78,7 +101,15 @@ class DigestData:  # pylint: disable=too-many-instance-attributes
 
     @property
     def alert_count(self) -> int:
+        return len(self.alerts) + len(self.code_scanning_alerts)
+
+    @property
+    def dependabot_alert_count(self) -> int:
         return len(self.alerts)
+
+    @property
+    def codeql_alert_count(self) -> int:
+        return len(self.code_scanning_alerts)
 
     @property
     def alerts_by_severity(self) -> dict[str, int]:
@@ -90,11 +121,10 @@ class DigestData:  # pylint: disable=too-many-instance-attributes
     def is_empty(self) -> bool:
         """True when there is nothing worth emailing about.
 
-        Mirrors the old bash digest's behavior: a repo merely having
-        Dependabot alerts disabled (a visibility gap, not activity) never by
-        itself triggers a send.
+        Security-alert visibility gaps are informational, not activity, and
+        never by themselves trigger a send.
         """
-        return not (self.open_prs or self.merged_prs or self.alerts)
+        return not (self.open_prs or self.merged_prs or self.alerts or self.code_scanning_alerts)
 
     def open_prs_by_repo(self) -> list[tuple[str, list[OpenPR]]]:
         order: list[str] = []
@@ -117,4 +147,15 @@ class DigestData:  # pylint: disable=too-many-instance-attributes
                 order.append(alert.repo)
         for alerts in grouped.values():
             alerts.sort(key=lambda a: _SEVERITY_ORDER.get(a.severity, 99))
+        return [(repo, grouped[repo]) for repo in order]
+
+    def code_scanning_alerts_by_repo(self) -> list[tuple[str, list[CodeScanningAlert]]]:
+        order: list[str] = []
+        grouped: dict[str, list[CodeScanningAlert]] = {}
+        for alert in self.code_scanning_alerts:
+            grouped.setdefault(alert.repo, []).append(alert)
+            if alert.repo not in order:
+                order.append(alert.repo)
+        for alerts in grouped.values():
+            alerts.sort(key=lambda a: _SEVERITY_ORDER.get(a.severity.lower(), 99))
         return [(repo, grouped[repo]) for repo in order]
