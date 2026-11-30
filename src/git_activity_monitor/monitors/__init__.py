@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from .code_scanning_alerts import run as run_code_scanning_alerts
 from .dependabot_alerts import run as run_dependabot_alerts
 from .ghcr import run as run_ghcr
 from .issues import run as run_issues
@@ -36,6 +37,7 @@ __all__ = [
     "ALL_MONITORS",
     "STANDARD_MONITORS",
     "MonitorFn",
+    "run_code_scanning_alerts",
     "run_dependabot_alerts",
     "run_ghcr",
     "run_releases",

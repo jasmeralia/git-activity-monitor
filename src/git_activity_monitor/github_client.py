@@ -23,6 +23,17 @@ class AlertsDisabledError(Exception):
     """Dependabot alerts (or the dependency graph) aren't enabled for a repo."""
 
 
+class CodeScanningAlertsUnavailable(Exception):
+    """Code scanning alerts are unavailable for a repository."""
+
+    def __init__(self, owner: str, repo: str, status_code: int) -> None:
+        self.repository = f"{owner}/{repo}"
+        self.status_code = status_code
+        super().__init__(
+            f"Code scanning alerts unavailable for {self.repository} (HTTP {status_code})"
+        )
+
+
 def _is_retryable(exc: BaseException) -> bool:
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
@@ -177,6 +188,24 @@ class GitHubClient:
             if exc.response.status_code == 403:
                 return []
             raise
+
+    def get_code_scanning_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
+        """Return CodeQL alerts in open and closed states for a repository.
+
+        Code scanning supports page-based pagination and returns fixed/dismissed alerts
+        when queried with ``state=closed``. Keep those states so the monitor can report
+        changes, not just newly created alerts.
+        """
+        path = f"/repos/{owner}/{repo}/code-scanning/alerts"
+        alerts: list[dict[str, Any]] = []
+        try:
+            for state in ("open", "closed"):
+                alerts.extend(self._paginate(path, params={"tool_name": "CodeQL", "state": state}))
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {403, 404}:
+                raise CodeScanningAlertsUnavailable(owner, repo, exc.response.status_code) from exc
+            raise
+        return alerts
 
     def list_open_dependabot_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
         """Return open Dependabot alerts for a repo.
