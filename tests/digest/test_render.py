@@ -2,7 +2,13 @@ from __future__ import annotations
 
 import datetime as dt
 
-from git_activity_monitor.digest.models import Alert, DigestData, MergedPR, OpenPR
+from git_activity_monitor.digest.models import (
+    Alert,
+    CodeScanningAlert,
+    DigestData,
+    MergedPR,
+    OpenPR,
+)
 from git_activity_monitor.digest.render import build_html, build_text
 
 NOW = dt.datetime(2026, 7, 28, 15, 0, tzinfo=dt.UTC)
@@ -43,6 +49,70 @@ def test_build_html_includes_merged_section() -> None:
     assert "created by jasmeralia" in html
     assert '<span class="identity-mismatch">bob</span>' in html
     assert '<span class="identity-mismatch">jasmeralia</span>' not in html
+
+
+def test_build_html_includes_codeql_alerts_and_combines_summary_count() -> None:
+    data = _empty_data()
+    data.alerts = [
+        Alert(
+            repo="jasmeralia/foo",
+            number=1,
+            severity="high",
+            ecosystem="pip",
+            package="package-a",
+            advisory_id="GHSA-1",
+            summary="Dependency problem",
+            url="https://gh/dependabot/1",
+            created_at="2026-07-20",
+        )
+    ]
+    data.code_scanning_alerts = [
+        CodeScanningAlert(
+            repo="jasmeralia/foo",
+            number=2,
+            severity="medium",
+            rule="py/example-rule",
+            summary="Code issue",
+            path="src/app.py",
+            start_line=12,
+            url="https://gh/code-scanning/2",
+        )
+    ]
+
+    html = build_html(data)
+
+    assert "Open Alerts" in html
+    assert "Open Dependabot Alerts (1)" in html
+    assert "Open CodeQL Alerts (1)" in html
+    assert "py/example-rule" in html
+    assert "src/app.py:12" in html
+    assert 'href="https://gh/code-scanning/2"' in html
+    assert data.alert_count == 2
+
+
+def test_build_text_includes_codeql_alerts_and_unavailable_repos() -> None:
+    data = _empty_data()
+    data.code_scanning_alerts = [
+        CodeScanningAlert(
+            repo="jasmeralia/foo",
+            number=3,
+            severity="high",
+            rule="py/example-rule",
+            summary="Finding summary",
+            path="src/file.py",
+            start_line=9,
+            url="https://gh/code-scanning/3",
+        )
+    ]
+    data.code_scanning_unavailable_repos = ["jasmeralia/private-repo"]
+
+    text = build_text(data)
+
+    assert "=== Open CodeQL Alerts ===" in text
+    assert "[high] py/example-rule src/file.py:9: Finding summary" in text
+    assert "https://gh/code-scanning/3" in text
+    assert "CodeQL alerts unavailable (no visibility) on:" in text
+    assert "jasmeralia/private-repo" in text
 
 
 def test_build_html_groups_open_prs_by_repo() -> None:

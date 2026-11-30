@@ -443,6 +443,32 @@ def test_get_code_scanning_alerts_lists_open_and_closed_codeql_alerts(gh: GitHub
     assert all("page" in call.request.url.params for call in route.calls)
 
 
+@respx.mock
+def test_list_open_code_scanning_alerts_only_requests_open(gh: GitHubClient) -> None:
+    route = respx.get(f"{_API}/repos/owner/repo/code-scanning/alerts").mock(
+        side_effect=[
+            httpx.Response(200, json=[{"number": 1, "state": "open"}]),
+            httpx.Response(200, json=[]),
+        ]
+    )
+    alerts = gh.list_open_code_scanning_alerts("owner", "repo")
+    assert [a["number"] for a in alerts] == [1]
+    assert [call.request.url.params["state"] for call in route.calls] == ["open", "open"]
+
+
+@pytest.mark.parametrize("status_code", [403, 404])
+@respx.mock
+def test_list_open_code_scanning_alerts_unavailable_raises_specific_error(
+    gh: GitHubClient, status_code: int
+) -> None:
+    respx.get(f"{_API}/repos/owner/repo/code-scanning/alerts").mock(
+        return_value=httpx.Response(status_code, json={"message": "Unavailable"})
+    )
+    with pytest.raises(CodeScanningAlertsUnavailable) as exc_info:
+        gh.list_open_code_scanning_alerts("owner", "repo")
+    assert exc_info.value.status_code == status_code
+
+
 @pytest.mark.parametrize("status_code", [403, 404])
 @respx.mock
 def test_get_code_scanning_alerts_unavailable_raises_specific_error(

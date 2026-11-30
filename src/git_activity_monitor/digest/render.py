@@ -26,10 +26,14 @@ def build_html(data: DigestData) -> str:
         auto_merged_pr_count=data.auto_merged_pr_count,
         open_pr_count=data.open_pr_count,
         alert_count=data.alert_count,
+        dependabot_alert_count=data.dependabot_alert_count,
+        codeql_alert_count=data.codeql_alert_count,
         merged_prs=data.merged_prs_sorted(),
         open_prs_by_repo=data.open_prs_by_repo(),
         alerts_by_repo=data.alerts_by_repo(),
         alerts_disabled_repos=data.alerts_disabled_repos,
+        code_scanning_alerts_by_repo=data.code_scanning_alerts_by_repo(),
+        code_scanning_unavailable_repos=data.code_scanning_unavailable_repos,
     )
 
 
@@ -70,7 +74,7 @@ def build_text(data: DigestData) -> str:
         lines.append("")
 
     if data.alerts:
-        lines.append("=== Open Security Alerts ===")
+        lines.append("=== Open Dependabot Alerts ===")
         for repo, alerts in data.alerts_by_repo():
             lines.append(f"{repo} ({len(alerts)} open alert{'s' if len(alerts) != 1 else ''})")
             for a in alerts:
@@ -81,9 +85,28 @@ def build_text(data: DigestData) -> str:
                 lines.append(f"    {a.url}")
         lines.append("")
 
+    if data.code_scanning_alerts:
+        lines.append("=== Open CodeQL Alerts ===")
+        for repo, codeql_alerts in data.code_scanning_alerts_by_repo():
+            lines.append(
+                f"{repo} ({len(codeql_alerts)} open alert{'s' if len(codeql_alerts) != 1 else ''})"
+            )
+            for alert in codeql_alerts:
+                location = f" {alert.path}" if alert.path else ""
+                if alert.start_line is not None:
+                    location += f":{alert.start_line}"
+                lines.append(f"  [{alert.severity}] {alert.rule}{location}: {alert.summary}")
+                lines.append(f"    {alert.url}")
+        lines.append("")
+
     if data.alerts_disabled_repos:
         lines.append("Dependabot alerts not enabled (no visibility) on:")
         lines.extend(f"  - {repo}" for repo in data.alerts_disabled_repos)
+        lines.append("")
+
+    if data.code_scanning_unavailable_repos:
+        lines.append("CodeQL alerts unavailable (no visibility) on:")
+        lines.extend(f"  - {repo}" for repo in data.code_scanning_unavailable_repos)
         lines.append("")
 
     return "\n".join(lines)

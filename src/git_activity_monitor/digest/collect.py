@@ -8,7 +8,13 @@ import logging
 from typing import Any
 
 from git_activity_monitor.digest import github_source
-from git_activity_monitor.digest.models import Alert, DigestData, MergedPR, OpenPR
+from git_activity_monitor.digest.models import (
+    Alert,
+    CodeScanningAlert,
+    DigestData,
+    MergedPR,
+    OpenPR,
+)
 from git_activity_monitor.github_client import GitHubClient
 
 logger = logging.getLogger(__name__)
@@ -114,5 +120,36 @@ def collect_digest(
                 data.alerts_disabled_repos.append(repo)
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.exception("Failed to list Dependabot alerts for %s; skipping", repo)
+
+            try:
+                for raw in github_source.list_open_code_scanning_alerts(client, repo):
+                    rule = raw.get("rule", {})
+                    instance = raw.get("most_recent_instance", {}) or {}
+                    location = instance.get("location", {}) or {}
+                    line = location.get("start_line")
+                    data.code_scanning_alerts.append(
+                        CodeScanningAlert(
+                            repo=repo,
+                            number=raw["number"],
+                            severity=str(
+                                rule.get("security_severity_level")
+                                or rule.get("severity")
+                                or "unknown"
+                            ),
+                            rule=str(rule.get("id") or ""),
+                            summary=str(
+                                (instance.get("message") or {}).get("text")
+                                or rule.get("description")
+                                or ""
+                            ),
+                            path=str(location.get("path") or ""),
+                            start_line=int(line) if line is not None else None,
+                            url=str(raw.get("html_url") or ""),
+                        )
+                    )
+            except github_source.CodeScanningAlertsUnavailable:
+                data.code_scanning_unavailable_repos.append(repo)
+            except Exception:  # pylint: disable=broad-exception-caught
+                logger.exception("Failed to list CodeQL alerts for %s; skipping", repo)
 
     return data

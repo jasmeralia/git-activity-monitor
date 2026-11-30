@@ -18,15 +18,21 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from git_activity_monitor.github_client import AlertsDisabledError, GitHubClient
+from git_activity_monitor.github_client import (
+    AlertsDisabledError,
+    CodeScanningAlertsUnavailable,
+    GitHubClient,
+)
 
 __all__ = [
     "AUTO_MERGE_WORKFLOW",
     "AlertsDisabledError",
+    "CodeScanningAlertsUnavailable",
     "get_authenticated_user",
     "list_auto_merge_shas",
     "list_merged_prs_since",
     "list_open_alerts",
+    "list_open_code_scanning_alerts",
     "list_open_prs",
     "list_repos",
 ]
@@ -111,3 +117,13 @@ def list_open_alerts(client: GitHubClient, repo: str) -> list[dict[str, Any]]:
     """
     owner, name = _split(repo)
     return client.list_open_dependabot_alerts(owner, name)
+
+
+def list_open_code_scanning_alerts(client: GitHubClient, repo: str) -> list[dict[str, Any]]:
+    """Raw open CodeQL alert dicts for one repo.
+
+    Raises CodeScanningAlertsUnavailable when code scanning is disabled,
+    unsupported, or unavailable to the current token.
+    """
+    owner, name = _split(repo)
+    return client.list_open_code_scanning_alerts(owner, name)

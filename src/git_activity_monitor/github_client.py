@@ -189,6 +189,20 @@ class GitHubClient:
                 return []
             raise
 
+    def _get_code_scanning_alerts(
+        self, owner: str, repo: str, states: tuple[str, ...]
+    ) -> list[dict[str, Any]]:
+        path = f"/repos/{owner}/{repo}/code-scanning/alerts"
+        alerts: list[dict[str, Any]] = []
+        try:
+            for state in states:
+                alerts.extend(self._paginate(path, params={"tool_name": "CodeQL", "state": state}))
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {403, 404}:
+                raise CodeScanningAlertsUnavailable(owner, repo, exc.response.status_code) from exc
+            raise
+        return alerts
+
     def get_code_scanning_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
         """Return CodeQL alerts in open and closed states for a repository.
 
@@ -196,16 +210,11 @@ class GitHubClient:
         when queried with ``state=closed``. Keep those states so the monitor can report
         changes, not just newly created alerts.
         """
-        path = f"/repos/{owner}/{repo}/code-scanning/alerts"
-        alerts: list[dict[str, Any]] = []
-        try:
-            for state in ("open", "closed"):
-                alerts.extend(self._paginate(path, params={"tool_name": "CodeQL", "state": state}))
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in {403, 404}:
-                raise CodeScanningAlertsUnavailable(owner, repo, exc.response.status_code) from exc
-            raise
-        return alerts
+        return self._get_code_scanning_alerts(owner, repo, ("open", "closed"))
+
+    def list_open_code_scanning_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
+        """Return only open CodeQL alerts for digest reporting."""
+        return self._get_code_scanning_alerts(owner, repo, ("open",))
 
     def list_open_dependabot_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
         """Return open Dependabot alerts for a repo.

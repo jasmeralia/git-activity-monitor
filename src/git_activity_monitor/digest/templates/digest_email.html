@@ -50,6 +50,7 @@
     .card.sev-critical { border-left-color: #B71C1C !important; }
     .card.sev-high     { border-left-color: #D32F2F !important; }
     .card.sev-moderate { border-left-color: #F29900 !important; }
+    .card.sev-medium   { border-left-color: #F29900 !important; }
     .card.sev-low       { border-left-color: #9AA0A6 !important; }
     .card.merged        { border-left-color: #1e7e34 !important; }
 
@@ -70,6 +71,7 @@
     .badge.sev-critical { background: #B71C1C !important; }
     .badge.sev-high     { background: #D32F2F !important; }
     .badge.sev-moderate { background: #F29900 !important; }
+    .badge.sev-medium   { background: #F29900 !important; }
     .badge.sev-low       { background: #9AA0A6 !important; }
     .badge.automerge     { background: #1E7E34 !important; }
 
@@ -162,7 +164,7 @@
   {% endif %}
 
   {% if alerts_by_repo %}
-  <h3>🔴 Open Security Alerts ({{ alert_count }})</h3>
+  <h3>🔴 Open Dependabot Alerts ({{ dependabot_alert_count }})</h3>
   {% for repo, alerts in alerts_by_repo %}
   <div class="repo-group">
     <div class="repo-name">{{ repo_link(repo) }} ({{ alerts|length }})</div>
@@ -181,10 +183,36 @@
   {% endfor %}
   {% endif %}
 
+  {% if code_scanning_alerts_by_repo %}
+  <h3>🛡️ Open CodeQL Alerts ({{ codeql_alert_count }})</h3>
+  {% for repo, alerts in code_scanning_alerts_by_repo %}
+  <div class="repo-group">
+    <div class="repo-name">{{ repo_link(repo) }} ({{ alerts|length }})</div>
+    {% for a in alerts %}
+    <div class="card sev-{{ a.severity|lower }}">
+      <div>
+        <span class="badge sev-{{ a.severity|lower }}">{{ a.severity }}</span>
+        <a href="{{ a.url }}">{{ a.rule or ('Alert #' ~ a.number) }}</a>
+      </div>
+      <div class="meta">{{ a.summary }}</div>
+      {% if a.path %}<div class="meta">{{ a.path }}{% if a.start_line is not none %}:{{ a.start_line }}{% endif %}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
   {% if alerts_disabled_repos %}
   <div class="disabled-note">
     <strong>Dependabot alerts not enabled</strong> (no visibility) on:
     {% for repo in alerts_disabled_repos %}{{ repo_link(repo) }}{{ ', ' if not loop.last else '' }}{% endfor %}
+  </div>
+  {% endif %}
+
+  {% if code_scanning_unavailable_repos %}
+  <div class="disabled-note">
+    <strong>CodeQL alerts unavailable</strong> (no visibility) on:
+    {% for repo in code_scanning_unavailable_repos %}{{ repo_link(repo) }}{{ ', ' if not loop.last else '' }}{% endfor %}
   </div>
   {% endif %}
 
