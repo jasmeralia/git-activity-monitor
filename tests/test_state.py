@@ -80,6 +80,18 @@ def test_ghcr_unknown_returns_empty(state_store: StateStore) -> None:
     assert state_store.get_ghcr("no/package") == []
 
 
+def test_code_scanning_alert_states_are_separate_from_dependabot(
+    state_store: StateStore,
+) -> None:
+    state_store.set_code_scanning_alert_states("owner/repo", {"7": "open"})
+    state_store.set_dependabot_alert_states("owner/repo", {"7": "fixed"})
+
+    assert state_store.get_code_scanning_alert_states("owner/repo") == {"7": "open"}
+    assert state_store.get_dependabot_alert_states("owner/repo") == {"7": "fixed"}
+    assert state_store.is_code_scanning_alerts_initialized("owner/repo")
+    assert not state_store.is_code_scanning_alerts_initialized("other/repo")
+
+
 def test_pinned_message_ids(tmp_path: Path) -> None:
     store = StateStore(tmp_path / "state.json")
     store.load()

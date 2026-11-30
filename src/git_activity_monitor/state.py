@@ -125,6 +125,18 @@ class StateStore:
             self._data["dependabot_alerts"] = {}
         self._data["dependabot_alerts"][repo] = states
 
+    def get_code_scanning_alert_states(self, repo: str) -> dict[str, str]:
+        """Map of code scanning alert number (str) -> last-notified state, for a repo."""
+        return dict(self._data.get("code_scanning_alerts", {}).get(repo, {}))
+
+    def is_code_scanning_alerts_initialized(self, repo: str) -> bool:
+        return repo in self._data.get("code_scanning_alerts", {})
+
+    def set_code_scanning_alert_states(self, repo: str, states: dict[str, str]) -> None:
+        if "code_scanning_alerts" not in self._data:
+            self._data["code_scanning_alerts"] = {}
+        self._data["code_scanning_alerts"][repo] = states
+
     @property
     def pinned_message_ids(self) -> list[str]:
         ids = self._data.get("pinned_message_ids")

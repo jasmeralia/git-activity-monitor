@@ -17,7 +17,7 @@ GitHub API ──► polling loop ──► Discord webhook
 | New Issues | One batched message per cycle listing all new issues |
 | New Releases | One batched message per cycle listing all new releases |
 | New GHCR versions | One batched message per cycle listing all new container image versions |
-| Dependabot security alerts | One embed per new alert or state change (created/fixed/dismissed/reopened) |
+| Dependabot and CodeQL security alerts | One embed per new alert or state change (created/fixed/dismissed/reopened); open CodeQL alerts are sent on first poll |
 
 ## Prerequisites
 
@@ -71,7 +71,7 @@ cp .env.example .env
 | `OWNERS` | one of | — | Comma-separated GitHub users/orgs; monitors all their non-fork, non-archived repos |
 | `REPOSITORIES` | one of | — | Comma-separated `owner/repo` pairs to monitor explicitly |
 | `GHCR_PACKAGES` | no | — | Comma-separated `owner/package` pairs for GHCR monitoring |
-| `DISCORD_SECURITY_WEBHOOK_URL` | no | — | Second webhook for Dependabot security alerts; falls back to `DISCORD_WEBHOOK_URL` if unset |
+| `DISCORD_SECURITY_WEBHOOK_URL` | no | — | Second webhook for Dependabot and CodeQL security alerts; falls back to `DISCORD_WEBHOOK_URL` if unset |
 | `ENABLED_EVENTS` | no | all | Comma-separated subset of: `stars,watches,prs,issues,releases,ghcr,alerts` |
 | `POLL_INTERVAL_SECONDS` | no | `300` | How often to poll (seconds; minimum 30) |
 | `RUN_ONCE` | no | `false` | Run a single monitoring cycle and exit instead of polling forever (same as the `--once` CLI flag) |
@@ -190,9 +190,11 @@ Detects new GitHub releases. Draft releases are ignored. Release body text is in
 
 Detects new container image versions in the GitHub Container Registry. Requires `GHCR_PACKAGES` to be configured.
 
-### Dependabot Security Alerts
+### Security Alerts (Dependabot and CodeQL)
 
-Polls each configured repo's Dependabot alerts (`GET /repos/{owner}/{repo}/dependabot/alerts`) each cycle and diffs against last-seen state, posting one Discord embed per new alert or state change (`created`, `fixed`, `dismissed`, `auto_dismissed`, `reopened`). Color-coded by severity for new/reopened alerts, green for fixed, gray for dismissed (with reason, if given).
+Polls each configured repo's Dependabot alerts (`GET /repos/{owner}/{repo}/dependabot/alerts`) and CodeQL code-scanning alerts (`GET /repos/{owner}/{repo}/code-scanning/alerts`) each cycle. It diffs each alert type against separate persisted state and posts one Discord embed per new alert or state change (`created`, `fixed`, `dismissed`, `auto_dismissed`, `reopened`). CodeQL alerts include the repository, severity, rule, source location, state, and a link to the alert. On the first successful CodeQL poll for a repo, all currently open CodeQL alerts are sent once; fixed and dismissed alerts are recorded without notification. Later polls notify on new, reopened, fixed, and dismissed alerts. Dependabot first-run behavior remains unchanged: it records existing alerts without notifying.
+
+CodeQL polling is limited to the CodeQL tool. Repositories without code-scanning access or analysis (for example, private repositories without GitHub Code Security) are skipped and logged; they do not block monitoring other repositories. The GitHub token needs read access to code-scanning alerts for the monitored public repositories.
 
 Repos where Dependabot alerts aren't enabled (dependency graph off, or alerts specifically disabled) are simply skipped — the GitHub API returns 403 for those, which is treated as "no alerts" rather than an error. Run `git-activity-digest <owner> --dry-run` to check which repos need alerts enabled (see "Maintenance Scripts" below) — it lists them separately rather than silently showing zero alerts.
 

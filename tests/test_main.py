@@ -9,6 +9,7 @@ import pytest
 from git_activity_monitor import main as main_module
 from git_activity_monitor.config import Settings
 from git_activity_monitor.main import _parse_args
+from git_activity_monitor.state import StateStore
 
 
 def test_parse_args_default_no_once() -> None:
@@ -68,6 +69,25 @@ def test_main_run_once_setting_runs_single_cycle(
     main_module.main([])
 
     assert len(calls) == 1
+
+
+def test_alerts_event_runs_dependabot_and_code_scanning_monitors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _make_settings(tmp_path, enabled_events=["alerts"])
+    state_store = StateStore(settings.state_file_path)
+    state_store.load()
+    gh_client = MagicMock()
+    discord_client = MagicMock()
+    dependabot = MagicMock()
+    code_scanning = MagicMock()
+    monkeypatch.setattr(main_module, "run_dependabot_alerts", dependabot)
+    monkeypatch.setattr(main_module, "run_code_scanning_alerts", code_scanning)
+
+    main_module._run_cycle(settings, state_store, gh_client, discord_client, monitor_fns=[])
+
+    dependabot.assert_called_once()
+    code_scanning.assert_called_once()
 
 
 def test_main_daemon_loop_stops_on_shutdown_signal(

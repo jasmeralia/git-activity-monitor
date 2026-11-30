@@ -16,6 +16,7 @@ from git_activity_monitor.github_client import GitHubClient
 from git_activity_monitor.monitors import (
     ALL_MONITORS,
     MonitorFn,
+    run_code_scanning_alerts,
     run_dependabot_alerts,
     run_ghcr,
     run_releases,
@@ -172,6 +173,14 @@ def _run_cycle(  # pylint: disable=too-many-arguments,too-many-positional-argume
     if "alerts" in settings.enabled_events:
         _call(
             run_dependabot_alerts,
+            effective_settings,
+            state_store,
+            gh_client,
+            discord_client,
+            alerts_discord_client=alerts_discord_client,
+        )
+        _call(
+            run_code_scanning_alerts,
             effective_settings,
             state_store,
             gh_client,

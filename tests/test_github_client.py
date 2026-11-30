@@ -6,7 +6,11 @@ import httpx
 import pytest
 import respx
 
-from git_activity_monitor.github_client import AlertsDisabledError, GitHubClient
+from git_activity_monitor.github_client import (
+    AlertsDisabledError,
+    CodeScanningAlertsUnavailable,
+    GitHubClient,
+)
 
 _API = "https://api.github.com"
 
@@ -413,6 +417,46 @@ def test_get_dependabot_alerts_page_param_rejected_is_not_used(gh: GitHubClient)
     )
     gh.get_dependabot_alerts("owner", "repo")
     assert "page" not in route.calls.last.request.url.params
+
+
+@respx.mock
+def test_get_code_scanning_alerts_lists_open_and_closed_codeql_alerts(gh: GitHubClient) -> None:
+    route = respx.get(f"{_API}/repos/owner/repo/code-scanning/alerts").mock(
+        side_effect=[
+            httpx.Response(200, json=[{"number": 1, "state": "open"}]),
+            httpx.Response(200, json=[]),
+            httpx.Response(200, json=[{"number": 2, "state": "fixed"}]),
+            httpx.Response(200, json=[]),
+        ]
+    )
+
+    alerts = gh.get_code_scanning_alerts("owner", "repo")
+
+    assert [(a["number"], a["state"]) for a in alerts] == [(1, "open"), (2, "fixed")]
+    assert [call.request.url.params["tool_name"] for call in route.calls] == ["CodeQL"] * 4
+    assert [call.request.url.params["state"] for call in route.calls] == [
+        "open",
+        "open",
+        "closed",
+        "closed",
+    ]
+    assert all("page" in call.request.url.params for call in route.calls)
+
+
+@pytest.mark.parametrize("status_code", [403, 404])
+@respx.mock
+def test_get_code_scanning_alerts_unavailable_raises_specific_error(
+    gh: GitHubClient, status_code: int
+) -> None:
+    respx.get(f"{_API}/repos/owner/repo/code-scanning/alerts").mock(
+        return_value=httpx.Response(status_code, json={"message": "Unavailable"})
+    )
+
+    with pytest.raises(CodeScanningAlertsUnavailable) as exc_info:
+        gh.get_code_scanning_alerts("owner", "repo")
+
+    assert exc_info.value.repository == "owner/repo"
+    assert exc_info.value.status_code == status_code
 
 
 @respx.mock
