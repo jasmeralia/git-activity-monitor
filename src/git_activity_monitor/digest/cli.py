@@ -29,6 +29,18 @@ def _parse_repo_list(raw: str) -> frozenset[str]:
     return frozenset(item for item in re.split(r"[,\s]+", raw.strip()) if item)
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    value = raw.strip().lower()
+    if value in {"1", "true", "yes", "on"}:
+        return True
+    if value in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"{name} must be a boolean value, got {raw!r}")
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -68,6 +80,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "intentionally left disabled). Defaults to the SKIP_REPOS env var."
         ),
     )
+    parser.add_argument(
+        "--skip-private-codeql-unavailable",
+        action=argparse.BooleanOptionalAction,
+        default=_env_bool("SKIP_PRIVATE_CODEQL_UNAVAILABLE", True),
+        help=(
+            "Skip CodeQL-unavailable notices for private repos without GitHub Code Security "
+            "(default: true; set SKIP_PRIVATE_CODEQL_UNAVAILABLE=false or pass "
+            "--no-skip-private-codeql-unavailable to report all private repos)"
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -86,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
             owner,
             merged_window_hours=args.merged_window_hours,
             alert_skip_repos=_parse_repo_list(args.alert_skip_repos),
+            skip_private_codeql_unavailable=args.skip_private_codeql_unavailable,
         )
 
         if args.html_out is not None:

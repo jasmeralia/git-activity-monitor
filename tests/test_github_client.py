@@ -469,6 +469,44 @@ def test_list_open_code_scanning_alerts_unavailable_raises_specific_error(
     assert exc_info.value.status_code == status_code
 
 
+@respx.mock
+def test_is_code_scanning_enabled_when_default_setup_is_available(gh: GitHubClient) -> None:
+    respx.get(f"{_API}/repos/owner/repo/code-scanning/default-setup").mock(
+        return_value=httpx.Response(200, json={"state": "configured"})
+    )
+    assert gh.is_code_scanning_enabled("owner", "repo") is True
+
+
+@respx.mock
+def test_is_code_scanning_enabled_false_when_advanced_security_is_unavailable(
+    gh: GitHubClient,
+) -> None:
+    respx.get(f"{_API}/repos/owner/repo/code-scanning/default-setup").mock(
+        return_value=httpx.Response(403, json={"message": "Advanced Security is not enabled"})
+    )
+    assert gh.is_code_scanning_enabled("owner", "repo") is False
+
+
+@respx.mock
+def test_is_code_scanning_enabled_unknown_when_setup_endpoint_is_not_found(
+    gh: GitHubClient,
+) -> None:
+    respx.get(f"{_API}/repos/owner/repo/code-scanning/default-setup").mock(
+        return_value=httpx.Response(404, json={"message": "Not Found"})
+    )
+    assert gh.is_code_scanning_enabled("owner", "repo") is None
+
+
+@respx.mock
+def test_is_code_scanning_enabled_unknown_when_forbidden_for_permission_reasons(
+    gh: GitHubClient,
+) -> None:
+    respx.get(f"{_API}/repos/owner/repo/code-scanning/default-setup").mock(
+        return_value=httpx.Response(403, json={"message": "Resource not accessible by integration"})
+    )
+    assert gh.is_code_scanning_enabled("owner", "repo") is None
+
+
 @pytest.mark.parametrize("status_code", [403, 404])
 @respx.mock
 def test_get_code_scanning_alerts_unavailable_raises_specific_error(

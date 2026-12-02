@@ -11,6 +11,10 @@ NOW = dt.datetime(2026, 7, 28, 15, 0, tzinfo=dt.UTC)
 CLIENT = MagicMock(name="GitHubClient")
 
 
+def _repo(name: str, private: bool = False) -> dict[str, object]:
+    return {"full_name": name, "private": private, "description": ""}
+
+
 def _open_pr(number: int, assignees: list[str] | None = None) -> dict:  # type: ignore[type-arg]
     return {
         "number": number,
@@ -51,11 +55,11 @@ def _alert(number: int, severity: str = "high") -> dict:  # type: ignore[type-ar
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_aggregates_across_repos(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a", "jasmeralia/b"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a"), _repo("jasmeralia/b")]
     mock_open_prs.side_effect = lambda client, repo: [_open_pr(1)] if repo == "jasmeralia/a" else []
     mock_merged_prs.side_effect = lambda client, repo, since: (
         [_merged_pr(2, "2026-07-28T10:00:00Z")] if repo == "jasmeralia/b" else []
@@ -82,11 +86,11 @@ def test_collect_digest_aggregates_across_repos(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_records_assignees(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a")]
     mock_open_prs.return_value = [_open_pr(1, assignees=["alice", "bob"])]
     mock_merged_prs.return_value = []
     mock_alerts.return_value = []
@@ -99,11 +103,11 @@ def test_collect_digest_records_assignees(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_tracks_disabled_alert_repos(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a")]
     mock_open_prs.return_value = []
     mock_merged_prs.return_value = []
     mock_alerts.side_effect = github_source.AlertsDisabledError("jasmeralia/a")
@@ -118,14 +122,14 @@ def test_collect_digest_tracks_disabled_alert_repos(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_alert_skip_repos_excludes_entirely(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts
 ) -> None:
     # A repo with alerts disabled by design: skipping it entirely should mean
     # it never shows up as "disabled" noise either, while still being
     # scanned normally for open/merged PRs.
-    mock_list_repos.return_value = ["jasmeralia/skipped", "jasmeralia/ok"]
+    mock_list_repos.return_value = [_repo("jasmeralia/skipped"), _repo("jasmeralia/ok")]
     mock_open_prs.return_value = [_open_pr(1)]
     mock_merged_prs.return_value = []
     # list_open_alerts must never be called for the skipped repo at all --
@@ -145,11 +149,11 @@ def test_collect_digest_alert_skip_repos_excludes_entirely(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_one_repo_failure_does_not_abort_others(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/broken", "jasmeralia/ok"]
+    mock_list_repos.return_value = [_repo("jasmeralia/broken"), _repo("jasmeralia/ok")]
     mock_open_prs.side_effect = lambda client, repo: (
         (_ for _ in ()).throw(RuntimeError("boom"))
         if repo == "jasmeralia/broken"
@@ -168,11 +172,11 @@ def test_collect_digest_one_repo_failure_does_not_abort_others(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_includes_open_codeql_alerts(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a")]
     mock_open_prs.return_value = []
     mock_merged_prs.return_value = []
     mock_dependabot.return_value = []
@@ -211,15 +215,16 @@ def test_collect_digest_includes_open_codeql_alerts(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_records_code_scanning_unavailable(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/private-repo"]
+    mock_list_repos.return_value = [_repo("jasmeralia/private-repo", private=True)]
     mock_open_prs.return_value = []
     mock_merged_prs.return_value = []
     mock_dependabot.return_value = []
     mock_codeql.side_effect = CodeScanningAlertsUnavailable("jasmeralia", "private-repo", 403)
+    CLIENT.is_code_scanning_enabled.return_value = True
 
     data = collect_digest(CLIENT, "jasmeralia", now=NOW)
 
@@ -228,15 +233,37 @@ def test_collect_digest_records_code_scanning_unavailable(
     assert data.is_empty()
 
 
+@patch("git_activity_monitor.digest.collect.github_source.list_open_code_scanning_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
+def test_collect_digest_suppresses_private_code_scanning_unavailable_when_not_enabled(
+    mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
+) -> None:
+    mock_list_repos.return_value = [_repo("jasmeralia/private-repo", private=True)]
+    mock_open_prs.return_value = []
+    mock_merged_prs.return_value = []
+    mock_dependabot.return_value = []
+    mock_codeql.side_effect = CodeScanningAlertsUnavailable("jasmeralia", "private-repo", 403)
+    CLIENT.is_code_scanning_enabled.reset_mock()
+    CLIENT.is_code_scanning_enabled.return_value = False
+
+    data = collect_digest(CLIENT, "jasmeralia", now=NOW)
+
+    assert data.code_scanning_unavailable_repos == []
+    CLIENT.is_code_scanning_enabled.assert_called_once_with("jasmeralia", "private-repo")
+
+
 @patch("git_activity_monitor.digest.collect.github_source.list_auto_merge_shas")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_flags_auto_merged_prs(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts, mock_auto_shas
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a")]
     mock_open_prs.return_value = []
     mock_alerts.return_value = []
     auto = _merged_pr(1, "2026-07-28T10:00:00Z") | {"headRefOid": "sha-auto"}
@@ -256,11 +283,11 @@ def test_collect_digest_flags_auto_merged_prs(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_skips_auto_merge_lookup_without_merges(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts, mock_auto_shas
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a")]
     mock_open_prs.return_value = []
     mock_merged_prs.return_value = []
     mock_alerts.return_value = []
@@ -274,11 +301,11 @@ def test_collect_digest_skips_auto_merge_lookup_without_merges(
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
-@patch("git_activity_monitor.digest.collect.github_source.list_repos")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
 def test_collect_digest_keeps_merged_prs_when_auto_merge_lookup_fails(
     mock_list_repos, mock_open_prs, mock_merged_prs, mock_alerts, mock_auto_shas
 ) -> None:
-    mock_list_repos.return_value = ["jasmeralia/a"]
+    mock_list_repos.return_value = [_repo("jasmeralia/a")]
     mock_open_prs.return_value = []
     mock_alerts.return_value = []
     mock_merged_prs.return_value = [_merged_pr(1, "2026-07-28T10:00:00Z") | {"headRefOid": "sha"}]

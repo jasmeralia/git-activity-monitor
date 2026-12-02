@@ -129,6 +129,31 @@ def test_main_alert_skip_repos_flag(mock_collect: MagicMock, mock_send: MagicMoc
 
 @patch("git_activity_monitor.digest.cli.mailer.send_digest_email")
 @patch("git_activity_monitor.digest.cli.collect_digest")
+def test_main_skips_private_codeql_unavailable_by_default(
+    mock_collect: MagicMock, mock_send: MagicMock, monkeypatch
+) -> None:
+    monkeypatch.delenv("SKIP_PRIVATE_CODEQL_UNAVAILABLE", raising=False)
+    mock_collect.return_value = DigestData(owner="jasmeralia", generated_at=NOW, repos_checked=3)
+
+    main(["jasmeralia"])
+
+    assert mock_collect.call_args.kwargs["skip_private_codeql_unavailable"] is True
+
+
+@patch("git_activity_monitor.digest.cli.mailer.send_digest_email")
+@patch("git_activity_monitor.digest.cli.collect_digest")
+def test_main_can_report_private_codeql_unavailable(
+    mock_collect: MagicMock, mock_send: MagicMock
+) -> None:
+    mock_collect.return_value = DigestData(owner="jasmeralia", generated_at=NOW, repos_checked=3)
+
+    main(["jasmeralia", "--no-skip-private-codeql-unavailable"])
+
+    assert mock_collect.call_args.kwargs["skip_private_codeql_unavailable"] is False
+
+
+@patch("git_activity_monitor.digest.cli.mailer.send_digest_email")
+@patch("git_activity_monitor.digest.cli.collect_digest")
 def test_main_alert_skip_repos_defaults_to_skip_repos_env_var(
     mock_collect: MagicMock, mock_send: MagicMock, monkeypatch
 ) -> None:
