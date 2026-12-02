@@ -35,6 +35,7 @@ __all__ = [
     "list_open_code_scanning_alerts",
     "list_open_prs",
     "list_repos",
+    "list_repos_metadata",
 ]
 
 # The workflow every repo uses to auto-merge Dependabot PRs. It merges with a
@@ -80,6 +81,11 @@ def get_authenticated_user(client: GitHubClient) -> str:
 def list_repos(client: GitHubClient, owner: str) -> list[str]:
     """Non-fork, non-archived repos owned directly by `owner`, sorted by name."""
     return sorted(client.get_owner_repos(owner))
+
+
+def list_repos_metadata(client: GitHubClient, owner: str) -> list[dict[str, Any]]:
+    """Repo visibility metadata used to apply private-repo alert policies."""
+    return sorted(client.get_owner_repos_metadata(owner), key=lambda repo: repo["full_name"])
 
 
 def list_open_prs(client: GitHubClient, repo: str) -> list[dict[str, Any]]:

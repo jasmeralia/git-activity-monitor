@@ -19,6 +19,17 @@ logger = logging.getLogger(__name__)
 _RATE_LIMIT_WARN_THRESHOLD = 50
 
 
+def _is_code_security_unavailable_message(message: str) -> bool:
+    message = message.lower()
+    if "code scanning is not enabled" in message or "ghas is not enabled" in message:
+        return True
+    security_products = ("advanced security", "code security")
+    disabled_phrases = ("not enabled", "must be enabled")
+    return any(product in message for product in security_products) and any(
+        phrase in message for phrase in disabled_phrases
+    )
+
+
 class AlertsDisabledError(Exception):
     """Dependabot alerts (or the dependency graph) aren't enabled for a repo."""
 
@@ -215,6 +226,26 @@ class GitHubClient:
     def list_open_code_scanning_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
         """Return only open CodeQL alerts for digest reporting."""
         return self._get_code_scanning_alerts(owner, repo, ("open",))
+
+    def is_code_scanning_enabled(self, owner: str, repo: str) -> bool | None:
+        """Return whether GitHub Code Security is enabled for this repo.
+
+        GitHub returns 403 when Advanced Security is unavailable. Other 403s
+        and 404s are treated as unknown because they can indicate that the
+        endpoint isn't available to the token; unknown keeps the notice visible.
+        """
+        try:
+            self._get(f"/repos/{owner}/{repo}/code-scanning/default-setup")
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 403:
+                message = str(exc.response.json().get("message", "")).lower()
+                if _is_code_security_unavailable_message(message):
+                    return False
+                return None
+            if exc.response.status_code == 404:
+                return None
+            raise
+        return True
 
     def list_open_dependabot_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
         """Return open Dependabot alerts for a repo.

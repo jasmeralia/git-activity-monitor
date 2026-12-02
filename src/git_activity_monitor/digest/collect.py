@@ -42,17 +42,20 @@ def _auto_merge_shas(client: GitHubClient, repo: str, since: dt.datetime) -> fro
         return frozenset()
 
 
-def collect_digest(
+def collect_digest(  # pylint: disable=too-many-arguments,too-many-positional-arguments
     client: GitHubClient,
     owner: str,
     now: dt.datetime | None = None,
     merged_window_hours: int = 24,
     alert_skip_repos: frozenset[str] = frozenset(),
+    skip_private_codeql_unavailable: bool = True,
 ) -> DigestData:
     now = now or dt.datetime.now(dt.UTC)
     since = now - dt.timedelta(hours=merged_window_hours)
 
-    repos = github_source.list_repos(client, owner)
+    repos_metadata = github_source.list_repos_metadata(client, owner)
+    private_repos = {repo["full_name"] for repo in repos_metadata if repo.get("private", False)}
+    repos = [repo["full_name"] for repo in repos_metadata]
     data = DigestData(
         owner=owner,
         generated_at=now,
@@ -148,7 +151,18 @@ def collect_digest(
                         )
                     )
             except github_source.CodeScanningAlertsUnavailable:
-                data.code_scanning_unavailable_repos.append(repo)
+                unavailable_should_be_reported = True
+                if skip_private_codeql_unavailable and repo in private_repos:
+                    try:
+                        unavailable_should_be_reported = (
+                            client.is_code_scanning_enabled(*repo.split("/", 1)) is not False
+                        )
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        logger.exception(
+                            "Failed to check CodeQL availability for %s; reporting the gap", repo
+                        )
+                if unavailable_should_be_reported:
+                    data.code_scanning_unavailable_repos.append(repo)
             except Exception:  # pylint: disable=broad-exception-caught
                 logger.exception("Failed to list CodeQL alerts for %s; skipping", repo)
 

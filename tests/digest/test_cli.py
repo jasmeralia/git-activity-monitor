@@ -5,7 +5,7 @@ from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
-from git_activity_monitor.digest.cli import main
+from git_activity_monitor.digest.cli import main, parse_args
 from git_activity_monitor.digest.models import DigestData, OpenPR
 
 NOW = dt.datetime(2026, 7, 28, 15, 0, tzinfo=dt.UTC)
@@ -125,6 +125,42 @@ def test_main_alert_skip_repos_flag(mock_collect: MagicMock, mock_send: MagicMoc
     assert mock_collect.call_args.kwargs["alert_skip_repos"] == frozenset(
         {"jasmeralia/a", "jasmeralia/b"}
     )
+
+
+@patch("git_activity_monitor.digest.cli.mailer.send_digest_email")
+@patch("git_activity_monitor.digest.cli.collect_digest")
+def test_main_skips_private_codeql_unavailable_by_default(
+    mock_collect: MagicMock, mock_send: MagicMock, monkeypatch
+) -> None:
+    monkeypatch.delenv("SKIP_PRIVATE_CODEQL_UNAVAILABLE", raising=False)
+    mock_collect.return_value = DigestData(owner="jasmeralia", generated_at=NOW, repos_checked=3)
+
+    main(["jasmeralia"])
+
+    assert mock_collect.call_args.kwargs["skip_private_codeql_unavailable"] is True
+
+
+@patch("git_activity_monitor.digest.cli.mailer.send_digest_email")
+@patch("git_activity_monitor.digest.cli.collect_digest")
+def test_main_can_report_private_codeql_unavailable(
+    mock_collect: MagicMock, mock_send: MagicMock
+) -> None:
+    mock_collect.return_value = DigestData(owner="jasmeralia", generated_at=NOW, repos_checked=3)
+
+    main(["jasmeralia", "--no-skip-private-codeql-unavailable"])
+
+    assert mock_collect.call_args.kwargs["skip_private_codeql_unavailable"] is False
+
+
+def test_private_codeql_setting_can_be_disabled_with_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SKIP_PRIVATE_CODEQL_UNAVAILABLE", "false")
+    assert parse_args(["jasmeralia"]).skip_private_codeql_unavailable is False
+
+
+def test_private_codeql_setting_rejects_invalid_env_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SKIP_PRIVATE_CODEQL_UNAVAILABLE", "sometimes")
+    with pytest.raises(ValueError, match="must be a boolean value"):
+        parse_args(["jasmeralia"])
 
 
 @patch("git_activity_monitor.digest.cli.mailer.send_digest_email")
