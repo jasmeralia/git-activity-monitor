@@ -228,8 +228,13 @@ class GitHubClient:
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 403:
                 message = str(exc.response.json().get("message", "")).lower()
-                if "code scanning is not enabled" in message or (
-                    "advanced security" in message and "not enabled" in message
+                if (
+                    "code scanning is not enabled" in message
+                    or (
+                        ("advanced security" in message or "code security" in message)
+                        and "not enabled" in message
+                    )
+                    or "ghas is not enabled" in message
                 ):
                     return False
                 return None

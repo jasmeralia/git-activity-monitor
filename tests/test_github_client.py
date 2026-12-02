@@ -477,12 +477,21 @@ def test_is_code_scanning_enabled_when_default_setup_is_available(gh: GitHubClie
     assert gh.is_code_scanning_enabled("owner", "repo") is True
 
 
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Advanced Security is not enabled",
+        "GHAS is not enabled",
+        "Code Security is not enabled",
+        "Code scanning is not enabled for this repository",
+    ],
+)
 @respx.mock
-def test_is_code_scanning_enabled_false_when_advanced_security_is_unavailable(
-    gh: GitHubClient,
+def test_is_code_scanning_enabled_false_when_code_security_is_unavailable(
+    gh: GitHubClient, message: str
 ) -> None:
     respx.get(f"{_API}/repos/owner/repo/code-scanning/default-setup").mock(
-        return_value=httpx.Response(403, json={"message": "Advanced Security is not enabled"})
+        return_value=httpx.Response(403, json={"message": message})
     )
     assert gh.is_code_scanning_enabled("owner", "repo") is False
 
