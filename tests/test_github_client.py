@@ -484,6 +484,7 @@ def test_is_code_scanning_enabled_when_default_setup_is_available(gh: GitHubClie
         "GHAS is not enabled",
         "Code Security is not enabled",
         "Code scanning is not enabled for this repository",
+        "Advanced Security must be enabled for this repository to use code scanning.",
     ],
 )
 @respx.mock

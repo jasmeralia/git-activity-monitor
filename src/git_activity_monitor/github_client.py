@@ -19,6 +19,17 @@ logger = logging.getLogger(__name__)
 _RATE_LIMIT_WARN_THRESHOLD = 50
 
 
+def _is_code_security_unavailable_message(message: str) -> bool:
+    message = message.lower()
+    if "code scanning is not enabled" in message or "ghas is not enabled" in message:
+        return True
+    security_products = ("advanced security", "code security")
+    disabled_phrases = ("not enabled", "must be enabled")
+    return any(product in message for product in security_products) and any(
+        phrase in message for phrase in disabled_phrases
+    )
+
+
 class AlertsDisabledError(Exception):
     """Dependabot alerts (or the dependency graph) aren't enabled for a repo."""
 
@@ -228,14 +239,7 @@ class GitHubClient:
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 403:
                 message = str(exc.response.json().get("message", "")).lower()
-                if (
-                    "code scanning is not enabled" in message
-                    or (
-                        ("advanced security" in message or "code security" in message)
-                        and "not enabled" in message
-                    )
-                    or "ghas is not enabled" in message
-                ):
+                if _is_code_security_unavailable_message(message):
                     return False
                 return None
             if exc.response.status_code == 404:
