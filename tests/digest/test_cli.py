@@ -5,7 +5,7 @@ from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
-from git_activity_monitor.digest.cli import main
+from git_activity_monitor.digest.cli import main, parse_args
 from git_activity_monitor.digest.models import DigestData, OpenPR
 
 NOW = dt.datetime(2026, 7, 28, 15, 0, tzinfo=dt.UTC)
@@ -150,6 +150,17 @@ def test_main_can_report_private_codeql_unavailable(
     main(["jasmeralia", "--no-skip-private-codeql-unavailable"])
 
     assert mock_collect.call_args.kwargs["skip_private_codeql_unavailable"] is False
+
+
+def test_private_codeql_setting_can_be_disabled_with_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SKIP_PRIVATE_CODEQL_UNAVAILABLE", "false")
+    assert parse_args(["jasmeralia"]).skip_private_codeql_unavailable is False
+
+
+def test_private_codeql_setting_rejects_invalid_env_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SKIP_PRIVATE_CODEQL_UNAVAILABLE", "sometimes")
+    with pytest.raises(ValueError, match="must be a boolean value"):
+        parse_args(["jasmeralia"])
 
 
 @patch("git_activity_monitor.digest.cli.mailer.send_digest_email")

@@ -31,6 +31,19 @@ def test_list_repos_sorted() -> None:
     client.get_owner_repos.assert_called_once_with("jasmeralia")
 
 
+def test_list_repos_metadata_sorted() -> None:
+    client = _client()
+    client.get_owner_repos_metadata.return_value = [
+        {"full_name": "jasmeralia/zzz", "private": True, "description": ""},
+        {"full_name": "jasmeralia/aaa", "private": False, "description": ""},
+    ]
+
+    assert github_source.list_repos_metadata(client, "jasmeralia") == [
+        {"full_name": "jasmeralia/aaa", "private": False, "description": ""},
+        {"full_name": "jasmeralia/zzz", "private": True, "description": ""},
+    ]
+
+
 def test_list_open_prs_translates_fields() -> None:
     client = _client()
     client.list_open_pull_requests.return_value = [

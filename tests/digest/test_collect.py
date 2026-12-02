@@ -255,6 +255,53 @@ def test_collect_digest_suppresses_private_code_scanning_unavailable_when_not_en
     CLIENT.is_code_scanning_enabled.assert_called_once_with("jasmeralia", "private-repo")
 
 
+@patch("git_activity_monitor.digest.collect.github_source.list_open_code_scanning_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
+def test_collect_digest_reports_private_code_scanning_unavailable_when_override_is_disabled(
+    mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
+) -> None:
+    mock_list_repos.return_value = [_repo("jasmeralia/private-repo", private=True)]
+    mock_open_prs.return_value = []
+    mock_merged_prs.return_value = []
+    mock_dependabot.return_value = []
+    mock_codeql.side_effect = CodeScanningAlertsUnavailable("jasmeralia", "private-repo", 403)
+    CLIENT.is_code_scanning_enabled.reset_mock()
+
+    data = collect_digest(
+        CLIENT,
+        "jasmeralia",
+        now=NOW,
+        skip_private_codeql_unavailable=False,
+    )
+
+    assert data.code_scanning_unavailable_repos == ["jasmeralia/private-repo"]
+    CLIENT.is_code_scanning_enabled.assert_not_called()
+
+
+@patch("git_activity_monitor.digest.collect.github_source.list_open_code_scanning_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
+@patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
+@patch("git_activity_monitor.digest.collect.github_source.list_open_prs")
+@patch("git_activity_monitor.digest.collect.github_source.list_repos_metadata")
+def test_collect_digest_reports_gap_when_private_code_security_check_fails(
+    mock_list_repos, mock_open_prs, mock_merged_prs, mock_dependabot, mock_codeql
+) -> None:
+    mock_list_repos.return_value = [_repo("jasmeralia/private-repo", private=True)]
+    mock_open_prs.return_value = []
+    mock_merged_prs.return_value = []
+    mock_dependabot.return_value = []
+    mock_codeql.side_effect = CodeScanningAlertsUnavailable("jasmeralia", "private-repo", 403)
+    CLIENT.is_code_scanning_enabled.reset_mock()
+    CLIENT.is_code_scanning_enabled.side_effect = RuntimeError("permission denied")
+
+    data = collect_digest(CLIENT, "jasmeralia", now=NOW)
+
+    assert data.code_scanning_unavailable_repos == ["jasmeralia/private-repo"]
+
+
 @patch("git_activity_monitor.digest.collect.github_source.list_auto_merge_shas")
 @patch("git_activity_monitor.digest.collect.github_source.list_open_alerts")
 @patch("git_activity_monitor.digest.collect.github_source.list_merged_prs_since")
