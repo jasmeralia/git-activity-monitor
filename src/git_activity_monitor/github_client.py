@@ -31,7 +31,7 @@ def _is_code_security_unavailable_message(message: str) -> bool:
 
 
 class AlertsDisabledError(Exception):
-    """Dependabot alerts (or the dependency graph) aren't enabled for a repo."""
+    """Dependabot alerts are disabled or unavailable for a repository."""
 
 
 class CodeScanningAlertsUnavailable(Exception):
@@ -250,10 +250,9 @@ class GitHubClient:
     def list_open_dependabot_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
         """Return open Dependabot alerts for a repo.
 
-        Unlike get_dependabot_alerts (which treats a disabled dependency graph
-        as "no alerts", used by the Discord monitor), this raises
-        AlertsDisabledError so callers that need to report "disabled" as its
-        own state -- distinct from "zero alerts" -- can do so.
+        Like get_dependabot_alerts, this raises AlertsDisabledError when the
+        endpoint is unavailable. Callers can distinguish that from a repo with
+        zero alerts instead of treating it as an empty result.
         """
         try:
             return list(
