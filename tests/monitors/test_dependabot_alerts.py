@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 from git_activity_monitor.config import Settings
 from git_activity_monitor.discord_client import DiscordClient
+from git_activity_monitor.github_client import AlertsDisabledError
 from git_activity_monitor.monitors.dependabot_alerts import build_embed, run
 from git_activity_monitor.state import StateStore
 
@@ -127,12 +128,16 @@ def test_routes_to_security_channel(
     mock_discord.send_embed.assert_not_called()
 
 
-def test_alerts_disabled_repo_returns_empty_no_crash(
+def test_unavailable_alerts_endpoint_preserves_previous_state(
     sample_settings: Settings,
     state_store: StateStore,
     mock_gh: MagicMock,
     mock_discord: MagicMock,
 ) -> None:
-    mock_gh.get_dependabot_alerts.return_value = []
+    state_store.set_dependabot_alert_states("owner/repo", {"7": "fixed"})
+    mock_gh.get_dependabot_alerts.side_effect = AlertsDisabledError("owner/repo")
+
     run(sample_settings, state_store, mock_gh, mock_discord)
+
     mock_discord.send_embed.assert_not_called()
+    assert state_store.get_dependabot_alert_states("owner/repo") == {"7": "fixed"}

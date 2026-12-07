@@ -192,12 +192,12 @@ class GitHubClient:
         return [v for v in versions if v not in seen]
 
     def get_dependabot_alerts(self, owner: str, repo: str) -> list[dict[str, Any]]:
-        """Return all Dependabot alerts (any state) for a repo, or [] if alerts aren't enabled."""
+        """Return all Dependabot alerts, or raise if the endpoint is unavailable."""
         try:
             return list(self._paginate_by_link(f"/repos/{owner}/{repo}/dependabot/alerts"))
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 403:
-                return []
+                raise AlertsDisabledError(f"{owner}/{repo}") from exc
             raise
 
     def _get_code_scanning_alerts(

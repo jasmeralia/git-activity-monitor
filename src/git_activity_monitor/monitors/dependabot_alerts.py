@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from git_activity_monitor.github_client import AlertsDisabledError
+
 if TYPE_CHECKING:
     from git_activity_monitor.config import Settings
     from git_activity_monitor.discord_client import DiscordClient
@@ -91,7 +93,14 @@ def run(
 
     for repo in settings.repositories:
         owner, name = repo.split("/")
-        alerts = gh_client.get_dependabot_alerts(owner, name)
+        try:
+            alerts = gh_client.get_dependabot_alerts(owner, name)
+        except AlertsDisabledError:
+            logger.info(
+                "%s: skipping Dependabot alerts because the endpoint is unavailable (HTTP 403)",
+                repo,
+            )
+            continue
 
         first_run = not state_store.is_dependabot_alerts_initialized(repo)
         previous = state_store.get_dependabot_alert_states(repo)
