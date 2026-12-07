@@ -196,7 +196,7 @@ Polls each configured repo's Dependabot alerts (`GET /repos/{owner}/{repo}/depen
 
 CodeQL polling is limited to the CodeQL tool. Repositories without code-scanning access or analysis (for example, private repositories without GitHub Code Security) are skipped and logged; they do not block monitoring other repositories. The GitHub token needs read access to code-scanning alerts for the monitored public repositories.
 
-Repos where Dependabot alerts aren't enabled (dependency graph off, or alerts specifically disabled) are simply skipped — the GitHub API returns 403 for those, which is treated as "no alerts" rather than an error. Run `git-activity-digest <owner> --dry-run` to check which repos need alerts enabled (see "Maintenance Scripts" below) — it lists them separately rather than silently showing zero alerts.
+Repos where Dependabot alerts aren't enabled (dependency graph off, or alerts specifically disabled) are skipped when the GitHub API returns 403. Their saved alert state is retained while the endpoint is unavailable, so a temporary permissions/API issue can't make existing alerts look new when access returns. Run `git-activity-digest <owner> --dry-run` to check which repos need alerts enabled (see "Maintenance Scripts" below) — it lists them separately rather than silently showing zero alerts.
 
 Note: an earlier version of this feature tried to trigger per-repo via a GitHub Actions workflow on a `dependabot_alert` event. That event exists for repository webhooks but was never a valid Actions `on:` trigger, so it silently never fired — this polling-based approach replaced it entirely, with no per-repo workflow files or secrets required.
 

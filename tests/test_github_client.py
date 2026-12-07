@@ -403,11 +403,12 @@ def test_get_dependabot_alerts_follows_link_header(gh: GitHubClient) -> None:
 
 
 @respx.mock
-def test_get_dependabot_alerts_disabled_returns_empty(gh: GitHubClient) -> None:
+def test_get_dependabot_alerts_disabled_raises(gh: GitHubClient) -> None:
     respx.get(f"{_API}/repos/owner/repo/dependabot/alerts").mock(
         return_value=httpx.Response(403, json={"message": "Dependabot alerts are disabled"})
     )
-    assert gh.get_dependabot_alerts("owner", "repo") == []
+    with pytest.raises(AlertsDisabledError):
+        gh.get_dependabot_alerts("owner", "repo")
 
 
 @respx.mock
